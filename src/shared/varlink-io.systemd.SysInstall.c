@@ -89,7 +89,9 @@ static SD_VARLINK_DEFINE_METHOD_FULL(
                 SD_VARLINK_FIELD_COMMENT("Additional free space needed for the installation."),
                 SD_VARLINK_DEFINE_OUTPUT(needFreeBytes, SD_VARLINK_INT, SD_VARLINK_NULLABLE),
                 SD_VARLINK_FIELD_COMMENT("Current allocated size of this block device."),
-                SD_VARLINK_DEFINE_OUTPUT(currentSizeBytes, SD_VARLINK_INT, SD_VARLINK_NULLABLE));
+                SD_VARLINK_DEFINE_OUTPUT(currentSizeBytes, SD_VARLINK_INT, SD_VARLINK_NULLABLE),
+                SD_VARLINK_FIELD_COMMENT("Number of partitions in the device's existing partition table. 0 is only reported if the device is empty, i.e. carries either a GPT partition table without entries, or no signature libblkid recognizes. Omitted if the count could not be determined, or if repart reports no partitions but the device carries something else on the whole device (a file system, LUKS volume, LVM PV, RAID member, …), so that such a device is not mistaken for an empty one."),
+                SD_VARLINK_DEFINE_OUTPUT(partitionCount, SD_VARLINK_INT, SD_VARLINK_NULLABLE));
 
 SD_VARLINK_DEFINE_INTERFACE(
                 io_systemd_SysInstall,

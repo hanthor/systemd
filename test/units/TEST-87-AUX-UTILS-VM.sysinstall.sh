@@ -69,6 +69,14 @@ cleanup() {
         systemd-dissect --detach "$TARGETDEV2"
         TARGETDEV2=""
     fi
+    if [[ -n "${TARGETDEV3:-}" ]]; then
+        systemd-dissect --detach "$TARGETDEV3"
+        TARGETDEV3=""
+    fi
+    if [[ -n "${TARGETDEV4:-}" ]]; then
+        systemd-dissect --detach "$TARGETDEV4"
+        TARGETDEV4=""
+    fi
     if [[ -n "${WORKDIR:-}" ]]; then
         rm -rf "$WORKDIR"
         WORKDIR=""
@@ -646,6 +654,59 @@ testcase_sysinstall_device_auto_loop_ignored() {
 
     # The loopback disk must not have been touched.
     assert_eq "$(blkid -p -o value -s TYPE "$TARGETDEV")" "ext4"
+}
+
+testcase_sysinstall_list_candidate_devices_partition_count() {
+    WORKDIR="$(mktemp --directory /tmp/test-sysinstall.XXXXXXXXXX)"
+    LOOPDEV=""
+    TARGETDEV=""
+    TARGETDEV2=""
+    TARGETDEV3=""
+    TARGETDEV4=""
+    UNIT=""
+    MOUNTED=0
+
+    echo "WORKDIR=$WORKDIR"
+
+    trap cleanup RETURN
+
+    if ! check_device_auto_environment; then
+        echo "Environment not suitable for candidate device tests, skipping." >&2
+        return 0
+    fi
+
+    create_fake_os_source_tree
+
+    # A blank disk, a GPT without entries, a GPT with one partition, and a bare file system. Only the last
+    # one must not be reported as empty (partitionCount is omitted), even though repart reports no
+    # partitions for it either.
+    local i
+    for i in 1 2 3 4; do
+        truncate -s 512M "$WORKDIR/candidate$i.img"
+    done
+    echo "label: gpt" | sfdisk --quiet "$WORKDIR/candidate2.img"
+    echo "label: gpt
+size=64M, type=L" | sfdisk --quiet "$WORKDIR/candidate3.img"
+    mkfs.ext4 -q -F "$WORKDIR/candidate4.img"
+
+    TARGETDEV="$(systemd-dissect --attach "$WORKDIR/candidate1.img")"
+    TARGETDEV2="$(systemd-dissect --attach "$WORKDIR/candidate2.img")"
+    TARGETDEV3="$(systemd-dissect --attach "$WORKDIR/candidate3.img")"
+    TARGETDEV4="$(systemd-dissect --attach "$WORKDIR/candidate4.img")"
+    udevadm wait --settle "$TARGETDEV" "$TARGETDEV2" "$TARGETDEV3" "$TARGETDEV4"
+
+    local out
+    out="$(varlinkctl call --more --json=short "exec:$(command -v systemd-sysinstall)" io.systemd.SysInstall.ListCandidateDevices "{\"definitions\" : [\"$DEFS\"] }")"
+    echo "$out"
+
+    count_of() {
+        jq -r --arg node "$1" 'select(.node == $node) | .partitionCount // "none"' <<<"$out"
+    }
+
+    assert_eq "$(count_of "$TARGETDEV")" "0"
+    assert_eq "$(count_of "$TARGETDEV2")" "0"
+    assert_eq "$(count_of "$TARGETDEV3")" "1"
+    assert_eq "$(count_of "$TARGETDEV4")" "none"
 }
 
 testcase_sysinstall_device_auto_argument_errors() {
